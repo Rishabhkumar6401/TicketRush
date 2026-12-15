@@ -1,0 +1,35 @@
+# Local infrastructure only. The API runs on your machine with `npm run dev`.
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: ticketrush-postgres
+    environment:
+      POSTGRES_USER: ticketrush
+      POSTGRES_PASSWORD: ticketrush
+      POSTGRES_DB: ticketrush
+    ports:
+      - "5433:5432"          # your machine 5433 -> container 5432
+    volumes:
+      - pgdata:/var/lib/postgresql/data   # data survives container restarts
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ticketrush -d ticketrush"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: ticketrush-redis
+    ports:
+      - "6380:6379"          # your machine 6380 -> container 6379
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
+  redisdata:
