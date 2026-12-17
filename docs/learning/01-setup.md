@@ -27,7 +27,7 @@
 | `api/src/config.js` | Reads `.env`, crashes early if something is missing |
 | `api/src/db.js` | The Postgres pool (max 10) |
 | `api/src/redis.js` | One shared Redis client |
-| `api/src/routes/health.js` | `GET /health`, checks both in parallel with a 2 s timeout |
+| `api/src/controllers/health.controller.js` | `GET /health`, checks both in parallel with a 2 s timeout |
 | `api/src/app.js` | Builds Express: JSON body, routes, 404, error handler |
 | `api/src/server.js` | Starts listening; graceful shutdown on SIGTERM/SIGINT |
 

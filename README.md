@@ -1,8 +1,24 @@
 # TicketRush (working name)
 
-Open-source, India-first event ticketing and check-in, built in Node.js.
+Open-source ticketing backend built for the rush: the moment demand is far bigger than supply.
 
-Organizers (colleges, fests, meetups, hackathons, small venues) create events, sell tickets with UPI/Razorpay, send QR tickets by email/WhatsApp, and check people in at the gate, even with bad network. Buyers get a simple, fast checkout that survives a rush of people.
+Think of a fest pass drop where 20,000 students try to book 500 passes in the same minute. TicketRush is designed to:
+- **never oversell:** 500 seats means 500 tickets, even under heavy concurrent load
+- **never charge twice:** retries, double clicks and duplicate payment webhooks are all safe
+- **stay up during the spike:** waiting room, rate limits and caching keep the database alive
+- **be fair to real buyers:** per-buyer limits and bot protection, so touts can't grab everything
+
+### Load test: 5,000 simulated buyers, 500 seats (k6)
+| How seats are reserved | Booked | Oversold | p95 |
+|---|---|---|---|
+| Naive (read, check, write) | 5000 | **4500** | 879 ms |
+| Row lock (`SELECT ... FOR UPDATE`) | 500 | 0 | 863 ms |
+| Atomic conditional `UPDATE` (used) | 500 | 0 | 813 ms |
+| Redis lock | 500 | 0 | 2398 ms (116 gave up) |
+
+Run it: `cd loadtest && ./run.sh 5000 500`. More results will be added as payments and the waiting room are built.
+
+Around that core, organizers (colleges, fests, meetups, hackathons) create events, sell tickets with UPI/Razorpay, send QR tickets by email/WhatsApp, and check people in at the gate, even with bad network.
 
 ## Why it exists
 - Open-source ticketing tools exist (Hi.Events, pretix), but they're PHP/Python and not built around Indian needs: UPI, WhatsApp tickets, college fests with many events and team registrations, gates with poor signal.
@@ -21,10 +37,23 @@ Organizers (colleges, fests, meetups, hackathons, small venues) create events, s
 ```bash
 cp .env.example .env
 docker compose up -d          # Postgres on 5433, Redis on 6380
-cd api && npm install && npm run dev
+cd api && npm install && npm run migrate && npm run dev
 curl localhost:4000/health
 ```
 Ports are chosen so they don't clash with other apps on this machine (3000, 5173, 3306, 6379 are taken).
+
+## Code layout (`api/src`)
+A request goes: route, then middlewares, then controller, then service.
+
+| Folder | What goes there |
+|---|---|
+| `routes/` | One line per endpoint: URL, access check, controller function |
+| `middlewares/` | `auth` (logged in?), `isOrgMember` / `canEditOrg` / `isOrgOwner` (role in this org), error handler |
+| `controllers/` | Read the request, `validateInput()`, call a service, send the response |
+| `services/` | Business rules and their SQL (who can publish, last owner, refresh token rotation). Also called by webhooks and workers later |
+| `validators/` | zod schemas for request bodies and URL params |
+| `jobs/` | Background jobs (releasing expired seat holds) |
+| `helpers/` | Small shared tools: errors, cache, tokens, validateInput, Redis lock |
 
 ## Docs
 - [ROADMAP.md](ROADMAP.md): phases and steps

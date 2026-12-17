@@ -1,26 +1,46 @@
-// Builds the Express app. Kept separate from server.js so tests can import the app
-// without starting a real server.
+// Builds the Express app. server.js starts it. Kept apart so tests can use the app without a server.
+const crypto = require("crypto");
 const express = require("express");
-const healthRouter = require("./routes/health");
+const pinoHttp = require("pino-http");
+const cookieParser = require("cookie-parser");
+const { logger } = require("./logger");
+const { notFound } = require("./helpers/errors");
+const { errorHandler } = require("./middlewares/errorHandler");
+const routes = require("./routes");
 
 function createApp() {
   const app = express();
+  app.disable("x-powered-by"); // don't tell attackers we run Express
 
-  app.use(express.json({ limit: "100kb" }));
+  app.use(pinoHttp({
+    logger,
+    // Reuse the caller's X-Request-Id or make one, and send it back.
+    // One id then links a user's bug report to our logs.
+    genReqId: (req, res) => {
+      const id = req.headers["x-request-id"] || crypto.randomUUID();
+      res.setHeader("X-Request-Id", id);
+      return id;
+    },
+    autoLogging: { ignore: (req) => req.url === "/health" },
+    serializers: {
+      req: (req) => ({ id: req.id, method: req.method, url: req.url }),
+      res: (res) => ({ status: res.statusCode }),
+    },
+  }));
 
-  app.use(healthRouter);
+  // Keep the raw bytes too: webhook signatures are checked over the exact body we received.
+  app.use(express.json({
+    limit: "100kb",
+    verify: (req, res, buffer) => {
+      req.rawBody = buffer;
+    },
+  }));
+  app.use(cookieParser());
 
-  // Unknown route
-  app.use((req, res) => {
-    res.status(404).json({ error: "Not found" });
-  });
+  app.use(routes);
 
-  // Error handler: Express 5 sends errors from async handlers here automatically.
-  // (4 arguments is how Express knows this is an error handler.)
-  app.use((err, req, res, next) => {
-    console.error("[api] unhandled error:", err);
-    res.status(500).json({ error: "Something went wrong" });
-  });
+  app.use((req, res, next) => next(notFound("Route not found", "ROUTE_NOT_FOUND")));
+  app.use(errorHandler); // every error ends up here
 
   return app;
 }

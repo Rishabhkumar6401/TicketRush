@@ -12,4 +12,7 @@
     `GIT_ASKPASS= git -c credential.helper= push -u origin main`
   - Commits must use a repo-local identity (personal name/email via `git config user.name` / `git config user.email` inside this repo), not the global work identity.
 - Never start/stop/kill processes on ports 3000, 5173, 3306, 6379 (his work apps). Use 4000 (API), 3100 (web), 5433 (Postgres), 6380 (Redis).
-- Record every product or tech choice in docs/DECISIONS.md, and say which values Claude invented.
+- Record every product or tech choice in docs/DECISIONS.md (date, decision, why). Never write who picked or proposed something, and no "Claude's pick" / "Claude (proposed)" labels anywhere in the project files. Mention picked values to Rishabh in chat instead.
+- Code layout and style (see README "Code layout"):
+  - routes (one line per endpoint, `[auth, canEditOrg]` style access checks) → controllers (validate with `validateInput()`, call service, respond; 3–5 lines) → services (business rules + their SQL, multi-line). No separate queries layer: SQL lives in the service that needs it.
+  - Code must read like a careful human wrote it: plain names, small functions, short plain comments only where the "why" isn't obvious. No clever one-liners, no long comment blocks, no em dashes.

@@ -1,15 +1,47 @@
 # Decisions
 
-| Date | Decision | Why | Decided by |
-|---|---|---|---|
-| 2026-12-15 | Name: TicketRush (working name) | Placeholder; pick the real brand before going public | Rishabh |
-| 2026-12-15 | Plain JavaScript, CommonJS (`require`) | Most comfortable; same style as day job | Rishabh |
-| 2026-12-15 | Express 5 for the API | Familiar; focus on concepts, not a new framework. Express 5 forwards errors from async handlers automatically | Rishabh |
-| 2026-12-15 | Next.js frontend as a separate app (`web/`) calling the API | Rishabh chose Next.js; kept separate so the backend stays independent and testable | Rishabh |
-| 2026-12-15 | PostgreSQL 17 with raw SQL (`pg`), no ORM | Market asks for Postgres; raw SQL teaches locking/transactions properly; resume already has Sequelize | Claude (proposed) |
-| 2026-12-15 | Redis 7 for cache, locks, rate limits; BullMQ for queues later | Most common Node queue; covers resume gap | Claude (proposed) |
-| 2026-12-15 | Self-hosted payments: each organizer uses their own Razorpay keys | Platform never holds money, no payment-aggregator licence needed | Claude (proposed) |
-| 2026-12-15 | Local ports: API 4000, web 3100, Postgres 5433, Redis 6380 | 3000/5173/3306/6379 are used by YourGPT apps on this machine | Claude |
-| 2026-12-15 | Start as a demo, real users later | No first event lined up yet | Rishabh |
-
-Values Claude picked (pool size 10, shutdown timeout 10 s, etc.) are marked in code comments and can be changed.
+| Date | Decision | Why |
+|---|---|---|
+| 2026-12-15 | Name: TicketRush (working name) | Placeholder; pick the real brand before going public |
+| 2026-12-15 | Plain JavaScript, CommonJS (`require`) | Most comfortable; same style as day job |
+| 2026-12-15 | Express 5 for the API | Familiar; focus on concepts, not a new framework. Express 5 forwards errors from async handlers automatically |
+| 2026-12-15 | Next.js frontend as a separate app (`web/`) calling the API | Rishabh chose Next.js; kept separate so the backend stays independent and testable |
+| 2026-12-15 | PostgreSQL 17 with raw SQL (`pg`), no ORM | Market asks for Postgres; raw SQL teaches locking/transactions properly; resume already has Sequelize |
+| 2026-12-15 | Redis 7 for cache, locks, rate limits; BullMQ for queues later | Most common Node queue; covers resume gap |
+| 2026-12-15 | Self-hosted payments: each organizer uses their own Razorpay keys | Platform never holds money, no payment-aggregator licence needed |
+| 2026-12-15 | Local ports: API 4000, web 3100, Postgres 5433, Redis 6380 | 3000/5173/3306/6379 are used by YourGPT apps on this machine |
+| 2026-12-15 | Start as a demo, real users later | No first event lined up yet |
+| 2026-12-17 | Own small migration runner (plain SQL files, checksum, advisory lock), no migration library | To learn how migrations work; small enough to own |
+| 2026-12-17 | UUID primary keys (`gen_random_uuid()`) | Unguessable IDs in URLs; can be generated anywhere |
+| 2026-12-17 | zod for validation, pino for logs, request id on every request | Common in Node jobs; structured logs are searchable |
+| 2026-12-17 | Roles: owner, staff, scanner | From the roadmap; scanner = gate staff who can only check people in |
+| 2026-12-17 | Merge steps into 11 sessions to move faster | Rishabh has limited time |
+| 2026-12-17 | Upgraded zod 3 to 4 | zod 3 had a high-severity memory issue (GHSA-mrhx-c7xc-m3w5) |
+| 2026-12-17 | Native bcrypt (cost 12), not bcryptjs | Runs on libuv's thread pool, doesn't block the event loop; ~200 ms per hash |
+| 2026-12-17 | Access JWT 15 min in header; refresh token 30 days in httpOnly cookie (path /auth, SameSite=Lax), stored hashed, rotated, reuse detection per login family | Standard secure pattern; a stolen access token dies fast, a stolen refresh token is detected |
+| 2026-12-17 | Non-members get 404 for an org, members without the role get 403 | Don't reveal which orgs exist |
+| 2026-12-17 | Adding a member needs an existing account (email invites later) | Keep S3 small |
+| 2026-12-17 | 10 s grace window for refresh rotation: a token rotated <10 s ago returns 401 `REFRESH_RACE` (no family kill, cookie kept) | Review found two tabs refreshing at once logged the real user out. Trade-off: a replay inside 10 s isn't flagged as theft (it still gets no token) |
+| 2026-12-17 | Frontend (S10) must run only one refresh at a time and retry once on `REFRESH_RACE` | Completes the two-tab fix |
+| 2026-12-17 | Event status: draft → published/cancelled, published → cancelled; publishing needs a ticket type and a future start | Simple, safe lifecycle |
+| 2026-12-17 | Public pages show only published events, cached in Redis for 60 s, cleared on every edit | Fast public pages; TTL limits stale data if a clear is missed |
+| 2026-12-17 | Cache never blocks reads: no offline queue, 150 ms read limit, then Postgres | Redis outage made the first request take 2.5 s; now 24 ms |
+| 2026-12-17 | Ticket types can be deleted only while the event is a draft | Nothing can have been sold yet |
+| 2026-12-17 | Code layers: routes, controllers, services (rules + SQL), validators, middlewares, helpers. No separate queries layer | Controllers handle HTTP; services hold logic so webhooks and workers can reuse it. A queries layer only added a hop: each query is used in one place |
+| 2026-12-17 | Access checks as named middlewares in the route (`[auth, canEditOrg]`); input checks with `validateInput()` inside controllers | One look at a routes file shows who can call what; controllers read top to bottom |
+| 2026-12-17 | A bad `orgId` (not a UUID) now returns 404 ORG_NOT_FOUND instead of 400 | The access check runs before input checks, and an invalid id is simply an org that doesn't exist |
+| 2026-12-17 | Pitch the project around "the rush" (demand far bigger than supply), not "ticketing for small events" | Ticketing apps are common; handling a spike without overselling, double charging or touts is the hard, interesting part |
+| 2026-12-17 | k6 load test starts in S5, not only at the end; fairness layer added to S9 | Real numbers early; fairness answers the tout problem |
+| 2026-12-17 | Seats taken are a `reserved` counter on ticket_types, with CHECK (0 <= reserved <= capacity) | One row to update atomically; the CHECK is a safety net against bugs |
+| 2026-12-17 | Default booking strategy: atomic conditional UPDATE | Load test: 0 oversold, lowest p95 (813 ms vs 863 row lock, 2398 Redis lock), simplest code |
+| 2026-12-17 | Keep all 4 strategies in code, picked by BOOKING_STRATEGY | The comparison can be re-run any time |
+| 2026-12-17 | Booking needs login; max 10 tickets per order | Each order belongs to a buyer (needed for payments and fairness) |
+| 2026-12-17 | Seats held 10 min; a job releases expired holds every 30 s with FOR UPDATE SKIP LOCKED | Unpaid orders give seats back; safe with several servers. Seats can stay taken up to 30 s after expiry |
+| 2026-12-17 | Max 10 tickets per buyer per ticket type (held + paid), checked inside the booking lock/transaction | Review found one account could hold every seat for free, renewing every 10 min. Many accounts per person is handled in S9 |
+| 2026-12-17 | One set of Razorpay keys per install, from .env | Self-hosted: each organizer runs their own install with their own keys, so the platform never holds money |
+| 2026-12-17 | Fake payment mode when no keys (development only; production refuses to start without keys) | Build and test the whole flow before having keys |
+| 2026-12-17 | Both browser verification and webhook can mark an order paid; confirmPayment is idempotent and locks the order row | Buyer may close the tab; webhook may be late |
+| 2026-12-17 | Webhook events deduplicated by event id; on processing error the id is removed so Razorpay's retry runs again | Skip repeats without losing events |
+| 2026-12-17 | Late payment: re-take seats if free, else refund automatically | Money for a released hold must never be kept without a ticket |
+| 2026-12-17 | Idempotency-Key on POST /orders, stored in Postgres for 24 h; same key + different body = 422 | Retries and double clicks don't create second orders |
+| 2026-12-17 | Only owners can refund; refunds put seats back on sale | Money decisions stay with owners |
