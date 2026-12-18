@@ -6,8 +6,8 @@ const { publicOrgParams, publicEventParams } = require("../validators/events.val
 
 async function listEvents(req, res) {
   const { orgSlug } = validateInput(publicOrgParams, req.params);
-  const { events, cacheHit } = await publicService.listPublicEvents(orgSlug);
-  res.set("X-Cache", cacheHit ? "HIT" : "MISS").json({ events });
+  const { organization, events, cacheHit } = await publicService.listPublicEvents(orgSlug);
+  res.set("X-Cache", cacheHit ? "HIT" : "MISS").json({ organization, events });
 }
 
 async function showEvent(req, res) {

@@ -1,0 +1,12 @@
+# Caddy gets a free HTTPS certificate (Let's Encrypt) for SITE_ADDRESS and renews it by itself.
+# Razorpay webhooks go straight to the API (the signature is checked over the exact bytes);
+# everything else goes to the web app, which passes /api and /auth calls on to the API.
+{$SITE_ADDRESS} {
+	encode gzip
+	handle /webhooks/* {
+		reverse_proxy api:4000
+	}
+	handle {
+		reverse_proxy web:3100
+	}
+}

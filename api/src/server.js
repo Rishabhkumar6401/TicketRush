@@ -6,6 +6,7 @@ const { redis } = require("./redis");
 const { logger } = require("./logger");
 const { startHoldExpiryJob } = require("./jobs/expireHolds");
 const { startIdempotencyCleanupJob } = require("./jobs/cleanupIdempotencyKeys");
+const { closeQueues } = require("./queues");
 
 async function start() {
   await redis.connect();
@@ -35,6 +36,7 @@ async function start() {
     stopHoldExpiryJob();
     stopIdempotencyCleanupJob();
     server.close(async () => {
+      await closeQueues();
       await pool.end();
       await redis.quit();
       logger.info("closed cleanly");

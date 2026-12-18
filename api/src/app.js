@@ -3,6 +3,7 @@ const crypto = require("crypto");
 const express = require("express");
 const pinoHttp = require("pino-http");
 const cookieParser = require("cookie-parser");
+const config = require("./config");
 const { logger } = require("./logger");
 const { notFound } = require("./helpers/errors");
 const { errorHandler } = require("./middlewares/errorHandler");
@@ -11,6 +12,7 @@ const routes = require("./routes");
 function createApp() {
   const app = express();
   app.disable("x-powered-by"); // don't tell attackers we run Express
+  app.set("trust proxy", config.trustProxy);
 
   app.use(pinoHttp({
     logger,

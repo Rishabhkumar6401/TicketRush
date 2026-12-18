@@ -45,3 +45,27 @@
 | 2026-12-17 | Late payment: re-take seats if free, else refund automatically | Money for a released hold must never be kept without a ticket |
 | 2026-12-17 | Idempotency-Key on POST /orders, stored in Postgres for 24 h; same key + different body = 422 | Retries and double clicks don't create second orders |
 | 2026-12-17 | Only owners can refund; refunds put seats back on sale | Money decisions stay with owners |
+| 2026-12-18 | Public demo on one free Oracle Cloud VM with Docker Compose (Postgres, Redis, API, Caddy), not AWS | New AWS accounts get a 6-month free plan and are then suspended; Render's free Postgres is deleted after 30 days and its API sleeps. A VM never sleeps, has no Redis command limits, and teaches real deployment |
+| 2026-12-18 | Caddy as the reverse proxy, free domain from DuckDNS | Gets and renews HTTPS certificates by itself, 4-line config |
+| 2026-12-18 | Deploy right after S7 instead of S11 | A live link is needed on the resume as soon as the project is resume-ready |
+| 2026-12-18 | API container runs migrations on start, then `exec node` | Deploy = `docker compose up -d --build`; the advisory lock keeps it safe; exec makes graceful shutdown work |
+| 2026-12-18 | Demo data via `seed-demo.js` using the real services; nightly `--reset`, allowed only with DEMO_MODE=true | Visitors break the demo; the guard stops a reset from wiping a real install |
+| 2026-12-18 | Demo uses Razorpay Test Mode keys; fake mode stays development only | Visitors can try the real checkout with test cards, no real money |
+| 2026-12-18 | One ticket row per seat, issued in the same transaction that marks the order paid | 3 passes = 3 people who can enter separately; never "paid" without tickets |
+| 2026-12-18 | QR codes signed with Ed25519, not HMAC | Gate scanners can check offline with only the public key; a stolen scanner can't forge tickets |
+| 2026-12-18 | BullMQ 5.76.x (not 6) with ioredis 5, separate worker process | v6 just changed its connection layer; 5.77+ adds a peer dependency on node-redis 5 while we use node-redis 4. semver forced to 7.8.6 (ReDoS fix) |
+| 2026-12-18 | Refunds and ticket emails always go through the queue; a repair job re-adds stuck work every 5 min | Retries with backoff when Razorpay or SMTP fail; Postgres stays the source of truth if Redis loses a job |
+| 2026-12-18 | Cancelling an event refunds every paid order (background jobs) and cancels holds | Organizer can't forget refunds; bulk Razorpay calls can't block a request |
+| 2026-12-18 | Mailpit catches email locally (SMTP 1026, inbox 8026) | Test real emails with QR images without sending anything |
+| 2026-12-18 | Public event page shows seats left from a 2-second cache | Buyers see live scarcity; the DB is asked at most once every 2 s per event |
+| 2026-12-18 | `POST /orders/:id/fake-payment` exists only in fake mode | The web app's test checkout works locally without Razorpay keys; returns 404 when keys are set |
+| 2026-12-18 | Web app built right after S7 (before S8/S9) | A recruiter needs to click through a working app, not JSON |
+| 2026-12-18 | "Box office" visual identity: paper, ink, one signal orange, poster type (Big Shoulders), mono labels (IBM Plex Mono), ticket shapes and stamps | Research on "AI-looking" sites: purple gradients, glass, Inter and centered-hero-plus-three-cards are the common tells; an event product can borrow from real tickets and gig posters instead |
+| 2026-12-18 | Landing page centres on a scroll-driven walkthrough of one pass drop, each scene animating a real mechanism | Shows how the system works (cache, atomic update, holds, payments, signatures, refunds), which is what the project is about |
+| 2026-12-18 | Browser talks only to the web app; Next.js rewrites /api/* and /auth/* to the API | The refresh cookie (path /auth) stays same-site; no CORS setup |
+| 2026-12-18 | Access token kept in memory only; one shared refresh request at a time | Scripts can't read it from localStorage; refresh tokens work once, so parallel refreshes would log the user out |
+| 2026-12-18 | Optional `cover_image_url` on events (https link or a built-in image); without one, a generated poster from the slug | Events look real without building file uploads yet |
+| 2026-12-18 | Demo seed adds ~2 weeks of past sales from 80 demo buyers | The dashboard needs real-looking numbers and charts |
+| 2026-12-18 | Production: web, API, worker, Postgres, Redis, Mailpit and Caddy on one server; Caddy sends /webhooks/* straight to the API; TRUST_PROXY=2 | One link for everything; webhook bodies reach the API untouched |
+| 2026-12-18 | First live demo: laptop + Cloudflare quick tunnel behind a Pages Function proxy at ticketrush.pages.dev | Free and live in minutes with a link that never changes (the Cloudflare account has no domain for a named tunnel); an offline page with screenshots covers the hours the laptop is off. Move to a server later without changing the link |
+| 2026-12-18 | DEMO_MODE=true allows production to run without Razorpay keys, using the test payment sheet | The live demo works before a Razorpay account exists; a real install without keys still refuses to start |

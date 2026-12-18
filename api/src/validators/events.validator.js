@@ -10,6 +10,12 @@ const dateTime = z.iso.datetime({ offset: true });
 
 const hasSomething = (body) => Object.keys(body).length > 0;
 
+// A full https:// link, or one of the web app's own images ("/images/...").
+const coverImageUrl = z.string()
+  .max(500)
+  .refine((value) => value.startsWith("https://") || value.startsWith("/images/"), "Use an https:// image link")
+  .nullable();
+
 // ---- events ----
 
 const eventFields = {
@@ -19,6 +25,7 @@ const eventFields = {
   venue: z.string().max(300),
   starts_at: dateTime,
   ends_at: dateTime,
+  cover_image_url: coverImageUrl,
 };
 
 const createEventSchema = z
@@ -26,6 +33,7 @@ const createEventSchema = z
     ...eventFields,
     description: eventFields.description.default(""),
     venue: eventFields.venue.default(""),
+    cover_image_url: coverImageUrl.optional(),
   })
   .refine((event) => new Date(event.ends_at) > new Date(event.starts_at), {
     message: "Must end after it starts",

@@ -30,7 +30,8 @@ Around that core, organizers (colleges, fests, meetups, hackathons) create event
 | API | Node.js 22, Express 5, plain JavaScript (CommonJS) |
 | Database | PostgreSQL 17 (raw SQL with `pg`) |
 | Cache, locks, queues | Redis 7 (+ BullMQ later) |
-| Frontend | Next.js (separate app in `web/`, talks to the API) |
+| Frontend | Next.js 16 (`web/`), Tailwind CSS 4, Motion |
+| Background jobs | BullMQ worker (`api/src/worker.js`): ticket emails, refunds |
 | Local infra | Docker Compose |
 
 ## Run locally
@@ -38,9 +39,24 @@ Around that core, organizers (colleges, fests, meetups, hackathons) create event
 cp .env.example .env
 docker compose up -d          # Postgres on 5433, Redis on 6380
 cd api && npm install && npm run migrate && npm run dev
+npm run worker                # second terminal: emails and refunds (inbox: localhost:8026)
+cd ../web && npm install && npm run dev   # third terminal: the web app on localhost:3100
 curl localhost:4000/health
+npm run seed-demo             # optional: demo org, events and logins
 ```
 Ports are chosen so they don't clash with other apps on this machine (3000, 5173, 3306, 6379 are taken).
+
+## Live demo
+Coming soon. Demo logins (password `rush-demo-2027`): `organizer@example.com`, `staff@example.com`, `buyer@example.com`. Data resets every night. How it's hosted: [docs/DEPLOY.md](docs/DEPLOY.md).
+
+## Web app (`web/`)
+| Page | What it shows |
+|---|---|
+| `/` | Landing page with a scroll-driven walkthrough of one pass drop (cache, atomic booking, holds, payment, signed ticket, gate, refunds) |
+| `/o/<org>` and `/o/<org>/<event>` | Public event pages with live seats left and booking |
+| `/checkout/<order>` | 10-minute hold timer, Razorpay checkout (a test sheet when running without keys) |
+| `/tickets` | Your signed QR tickets and orders |
+| `/dashboard` | Organizer dashboard: sales chart, events, ticket types, orders and refunds, team roles |
 
 ## Code layout (`api/src`)
 A request goes: route, then middlewares, then controller, then service.
@@ -52,10 +68,13 @@ A request goes: route, then middlewares, then controller, then service.
 | `controllers/` | Read the request, `validateInput()`, call a service, send the response |
 | `services/` | Business rules and their SQL (who can publish, last owner, refresh token rotation). Also called by webhooks and workers later |
 | `validators/` | zod schemas for request bodies and URL params |
-| `jobs/` | Background jobs (releasing expired seat holds) |
+| `jobs/` | Timed jobs (releasing expired seat holds, re-adding stuck work) |
+| `queues.js`, `worker.js`, `workers/` | Background jobs (BullMQ): the API adds them, the worker process runs them (emails, refunds) |
+| `emails/` | Email templates (tickets with QR codes, refunds) |
 | `helpers/` | Small shared tools: errors, cache, tokens, validateInput, Redis lock |
 
 ## Docs
 - [ROADMAP.md](ROADMAP.md): phases and steps
 - [docs/DECISIONS.md](docs/DECISIONS.md): what we chose and why
+- [docs/DEPLOY.md](docs/DEPLOY.md): free deployment (one server, Docker Compose, HTTPS)
 - [docs/learning/](docs/learning/): one note per step (concept, what to break, interview questions)

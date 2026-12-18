@@ -16,3 +16,4 @@
 - Code layout and style (see README "Code layout"):
   - routes (one line per endpoint, `[auth, canEditOrg]` style access checks) → controllers (validate with `validateInput()`, call service, respond; 3–5 lines) → services (business rules + their SQL, multi-line). No separate queries layer: SQL lives in the service that needs it.
   - Code must read like a careful human wrote it: plain names, small functions, short plain comments only where the "why" isn't obvious. No clever one-liners, no long comment blocks, no em dashes.
+- Web UI style ("Box office", see docs/DECISIONS.md): paper `#f4f3ef`, ink `#111`, one signal orange `#ff4f1f`, dark "stage" sections. Big Shoulders (poster headings), Schibsted Grotesk (text), IBM Plex Mono (labels, codes). No gradients for decoration, no glass or glow blobs, no purple, no Inter, no "·" or slash separators in copy, no "Do X. Never Y." slogan headlines. Motion must explain how the product works.

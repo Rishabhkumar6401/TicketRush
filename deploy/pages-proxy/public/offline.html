@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TicketRush demo is offline</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,800&family=IBM+Plex+Mono:wght@500&family=Schibsted+Grotesk:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root { --paper: #f4f3ef; --ink: #111; --muted: #6f6d67; --signal: #ff4f1f; --line: #dcd9d1; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font-family: "Schibsted Grotesk", system-ui, sans-serif; }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 40px 16px 72px; }
+    .label { font-family: "IBM Plex Mono", monospace; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+    .poster { font-family: "Big Shoulders", "Arial Narrow", sans-serif; font-weight: 800; text-transform: uppercase; line-height: .9; margin: 0; }
+    header { display: flex; align-items: center; gap: 10px; }
+    header .poster { font-size: 30px; }
+    h1.poster { font-size: clamp(56px, 11vw, 120px); margin-top: 48px; }
+    h1 span { color: var(--signal); }
+    p.lead { max-width: 620px; font-size: 18px; line-height: 1.6; color: #3a3a38; }
+    .stamp { display: inline-block; border: 4px solid var(--signal); color: var(--signal); padding: 4px 12px; transform: rotate(-6deg); font-size: 34px; margin-top: 8px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+    .btn { display: inline-flex; align-items: center; height: 48px; padding: 0 22px; border-radius: 6px; font-weight: 600; text-decoration: none; border: 1px solid var(--ink); color: var(--ink); }
+    .btn.primary { background: var(--ink); color: #fff; }
+    .btn.primary:hover { background: var(--signal); border-color: var(--signal); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; margin-top: 56px; }
+    figure { margin: 0; border: 1px solid var(--ink); border-radius: 8px; overflow: hidden; background: #fff; }
+    figure img { display: block; width: 100%; height: auto; border-bottom: 1px solid var(--ink); }
+    figcaption { padding: 12px 14px; font-size: 14px; }
+    ul { padding-left: 18px; line-height: 1.8; color: #3a3a38; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true"><rect width="40" height="40" rx="6" fill="#111"/><path d="M9 11h22v6a3 3 0 0 0 0 6v6H9v-6a3 3 0 0 0 0-6Z" fill="#ff4f1f"/><path d="M22 14l-6 8h4l-1.5 5 6-8h-4z" fill="#111"/></svg>
+      <span class="poster">TicketRush</span>
+    </header>
+
+    <h1 class="poster">The demo server<br><span>is resting.</span></h1>
+    <div class="poster stamp">Back soon</div>
+
+    <p class="lead">
+      TicketRush is open-source ticketing built for the minute sales open: no overselling under load,
+      every payment confirmed exactly once, and Ed25519-signed QR tickets. The live demo runs on a personal
+      machine, which is switched off right now. Here is what it looks like.
+    </p>
+
+    <div class="actions">
+      <a class="btn primary" href="https://github.com/Rishabhkumar6401/TicketRush">See the code on GitHub</a>
+      <a class="btn" href="/">Try again</a>
+    </div>
+
+    <div class="grid">
+      <figure><img src="/shots/landing.webp" alt="TicketRush landing page" loading="lazy"><figcaption>Landing page with a scroll-driven walkthrough of one pass drop</figcaption></figure>
+      <figure><img src="/shots/event.webp" alt="Event page with live seats left" loading="lazy"><figcaption>Event page: live seats left, 10-minute holds</figcaption></figure>
+      <figure><img src="/shots/tickets.webp" alt="Signed QR tickets after payment" loading="lazy"><figcaption>After payment: one signed QR ticket per seat</figcaption></figure>
+      <figure><img src="/shots/dashboard.webp" alt="Organizer dashboard" loading="lazy"><figcaption>Organizer dashboard: revenue, sales per day, events</figcaption></figure>
+    </div>
+
+    <p class="label" style="margin-top:48px">Built with</p>
+    <ul>
+      <li>Node.js, Express, PostgreSQL (atomic seat updates), Redis cache and locks</li>
+      <li>BullMQ worker for ticket emails and refunds with retries</li>
+      <li>Razorpay payments with HMAC-verified webhooks and idempotency keys</li>
+      <li>Next.js web app; load tested with k6 (5,000 buyers on 500 seats, 0 oversold)</li>
+    </ul>
+  </div>
+</body>
+</html>

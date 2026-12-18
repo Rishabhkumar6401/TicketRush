@@ -24,6 +24,12 @@ async function show(req, res) {
   res.json({ event });
 }
 
+async function stats(req, res) {
+  const { orgId, eventId } = validateInput(eventParams, req.params);
+  const result = await eventService.getEventStats(orgId, eventId);
+  res.json(result);
+}
+
 async function update(req, res) {
   const { orgId, eventId } = validateInput(eventParams, req.params);
   const changes = validateInput(updateEventSchema, req.body);
@@ -38,4 +44,4 @@ async function changeStatus(req, res) {
   res.json({ event });
 }
 
-module.exports = { create, list, show, update, changeStatus };
+module.exports = { create, list, show, stats, update, changeStatus };

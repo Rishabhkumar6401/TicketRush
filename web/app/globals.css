@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+/*
+  "Box office" theme.
+  Ticket-stock paper, black ink and one signal orange, like an ADMIT ONE stub.
+  Dark "stage" sections for the live walkthrough. Flat colours, no gradients or glass.
+*/
+@theme {
+  --color-paper: #f4f3ef;
+  --color-card: #ffffff;
+  --color-ink: #111111;
+  --color-ink-soft: #3a3a38;
+  --color-muted: #6f6d67;
+  --color-faint: #a19e97;
+  --color-line: #dcd9d1;
+  --color-signal: #ff4f1f;
+  --color-signal-dark: #d63b10;
+  --color-stage: #0f0f10;
+  --color-stage-2: #19191b;
+  --color-stage-line: #2c2c2f;
+  --color-go: #0f9d58;
+  --color-warn: #c98500;
+  --color-stop: #d93025;
+  --color-cobalt: #2747ff;
+  --color-acid: #d6f04a;
+  --color-blush: #ffb3c7;
+
+  --font-display: var(--font-big-shoulders), "Arial Narrow", sans-serif;
+  --font-sans: var(--font-schibsted), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+
+  --animate-marquee: marquee 38s linear infinite;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-blink: blink 1.2s steps(2, start) infinite;
+
+  @keyframes marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+  @keyframes shimmer {
+    from { background-position: -200% 0; }
+    to { background-position: 200% 0; }
+  }
+  @keyframes blink {
+    to { visibility: hidden; }
+  }
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-signal);
+  color: white;
+}
+
+/* Poster headline: tall condensed capitals. */
+@utility poster {
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 72;
+  font-weight: 800;
+  text-transform: uppercase;
+  line-height: 0.88;
+  letter-spacing: -0.01em;
+}
+
+/* Small mono label, like the fine print on a ticket. */
+@utility label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Printed halftone dots for poster covers. */
+@utility halftone {
+  background-image: radial-gradient(currentColor 1.2px, transparent 1.3px);
+  background-size: 9px 9px;
+}
+
+/* Dashed tear line. */
+@utility perforation {
+  background-image: linear-gradient(to right, currentColor 50%, transparent 0);
+  background-size: 10px 1.5px;
+  background-repeat: repeat-x;
+  height: 1.5px;
+}
+
+@utility skeleton {
+  border-radius: 0.25rem;
+  background: linear-gradient(90deg, #e9e7e1 0%, #f3f1ec 50%, #e9e7e1 100%);
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
+}
+
+input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

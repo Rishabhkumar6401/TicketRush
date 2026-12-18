@@ -30,6 +30,14 @@ services:
       timeout: 3s
       retries: 10
 
+  # Catches every email the app sends. Nothing leaves your machine. Inbox: http://localhost:8026
+  mailpit:
+    image: axllent/mailpit:v1.29
+    container_name: ticketrush-mailpit
+    ports:
+      - "1026:1025"          # SMTP
+      - "8026:8025"          # web inbox
+
 volumes:
   pgdata:
   redisdata:

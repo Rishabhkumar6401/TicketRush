@@ -14,5 +14,6 @@ router.post("/orders/:orderId/cancel", [auth], orderController.cancel);
 // Payment
 router.post("/orders/:orderId/pay", [auth], paymentController.start);
 router.post("/orders/:orderId/verify-payment", [auth], paymentController.verify);
+router.post("/orders/:orderId/fake-payment", [auth], paymentController.fakePay); // development only
 
 module.exports = router;

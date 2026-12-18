@@ -15,7 +15,7 @@ async function listMine(req, res) {
 
 async function show(req, res) {
   const { orderId } = validateInput(orderParams, req.params);
-  const order = await orderService.getOrder(req.user.id, orderId);
+  const order = await orderService.getOrderDetails(req.user.id, orderId);
   res.json({ order });
 }
 

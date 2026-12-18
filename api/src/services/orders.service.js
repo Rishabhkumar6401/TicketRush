@@ -56,9 +56,11 @@ async function listMyOrders(userId) {
   const { rows } = await pool.query(
     `
     SELECT o.id, o.quantity, o.amount_paise, o.status, o.hold_expires_at, o.created_at,
-           e.title AS event_title, e.starts_at AS event_starts_at, t.name AS ticket_type_name
+           e.title AS event_title, e.starts_at AS event_starts_at, e.slug AS event_slug,
+           e.cover_image_url AS event_cover_image_url, org.slug AS org_slug, t.name AS ticket_type_name
     FROM orders o
     JOIN events e ON e.id = o.event_id
+    JOIN organizations org ON org.id = e.org_id
     JOIN ticket_types t ON t.id = o.ticket_type_id
     WHERE o.user_id = $1
     ORDER BY o.created_at DESC
@@ -73,6 +75,30 @@ async function listMyOrders(userId) {
 async function getOrder(userId, orderId) {
   const { rows } = await pool.query(
     `SELECT ${ORDER_COLUMNS} FROM orders WHERE id = $1 AND user_id = $2`,
+    [orderId, userId],
+  );
+  if (!rows[0]) {
+    throw notFound("Order not found", "ORDER_NOT_FOUND");
+  }
+  return rows[0];
+}
+
+// The order plus what the checkout page shows: event, ticket type and the org's page.
+async function getOrderDetails(userId, orderId) {
+  const { rows } = await pool.query(
+    `
+    SELECT o.id, o.event_id, o.ticket_type_id, o.quantity, o.amount_paise, o.status, o.hold_expires_at,
+           o.razorpay_order_id, o.paid_at, o.refunded_at, o.created_at,
+           e.title AS event_title, e.slug AS event_slug, e.venue AS event_venue,
+           e.starts_at AS event_starts_at, e.cover_image_url AS event_cover_image_url,
+           org.slug AS org_slug, org.name AS org_name,
+           t.name AS ticket_type_name, t.price_paise
+    FROM orders o
+    JOIN events e ON e.id = o.event_id
+    JOIN organizations org ON org.id = e.org_id
+    JOIN ticket_types t ON t.id = o.ticket_type_id
+    WHERE o.id = $1 AND o.user_id = $2
+    `,
     [orderId, userId],
   );
   if (!rows[0]) {
@@ -134,4 +160,4 @@ async function findBookableTicketType(ticketTypeId) {
   return ticketType;
 }
 
-module.exports = { createOrder, listMyOrders, getOrder, cancelOrder };
+module.exports = { createOrder, listMyOrders, getOrder, getOrderDetails, cancelOrder };

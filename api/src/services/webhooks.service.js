@@ -5,6 +5,7 @@ const crypto = require("crypto");
 const { pool } = require("../db");
 const { logger } = require("../logger");
 const { confirmPayment } = require("./payments.service");
+const { queueRefundEmail } = require("../queues");
 const { isValidWebhookSignature } = require("../helpers/razorpay");
 const { badRequest } = require("../helpers/errors");
 
@@ -47,14 +48,16 @@ async function processEvent(event) {
 
     case "refund.processed": {
       const refund = event.payload.refund.entity;
-      await pool.query(
+      const { rows } = await pool.query(
         `
         UPDATE orders
         SET status = 'refunded', razorpay_refund_id = $2, refunded_at = coalesce(refunded_at, now())
         WHERE razorpay_payment_id = $1 AND status = 'refund_pending'
+        RETURNING id
         `,
         [refund.payment_id, refund.id],
       );
+      if (rows[0]) await queueRefundEmail(rows[0].id);
       return "refund_recorded";
     }
 

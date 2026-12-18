@@ -1,0 +1,132 @@
+# Production: the whole app on one server. Only Caddy (ports 80/443) is open to the internet;
+# the web app, API, worker, Postgres, Redis and Mailpit are reachable only inside Docker's private network.
+#   cd deploy && cp .env.example .env   (fill it in)
+#   docker compose up -d --build
+
+# Keep at most 3 x 10 MB of logs per container, so logs can't fill the disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ticketrush
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: ticketrush
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ticketrush -d ticketrush"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # appendonly: save to disk so data survives a restart.
+    # noeviction: when full, refuse writes instead of silently deleting keys (queues need this).
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+  api:
+    build: ../api
+    restart: unless-stopped
+    environment: &api-env
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgres://ticketrush:${POSTGRES_PASSWORD}@postgres:5432/ticketrush
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in deploy/.env}
+      TICKET_SIGNING_KEY: ${TICKET_SIGNING_KEY:?set TICKET_SIGNING_KEY in deploy/.env}
+      TRUST_PROXY: 2    # two proxies in front of us: Caddy, then the web app
+      # Empty keys are allowed only with DEMO_MODE=true (test payment sheet); see api/src/config.js
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}
+      MAIL_FROM: ${MAIL_FROM:-TicketRush <tickets@ticketrush.local>}
+      APP_URL: ${PUBLIC_URL:-https://${SITE_ADDRESS}}   # set PUBLIC_URL when behind a tunnel
+      DEMO_MODE: ${DEMO_MODE:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging: *logging
+
+  # Runs background jobs (ticket emails, refunds). Same image as the API, different command.
+  worker:
+    build: ../api
+    restart: unless-stopped
+    command: ["node", "src/worker.js"]
+    environment: *api-env
+    depends_on:
+      api:
+        condition: service_healthy
+    logging: *logging
+
+  # Catches emails when no real SMTP server is set (SMTP_URL). Nothing is sent out.
+  mailpit:
+    image: axllent/mailpit:v1.29
+    restart: unless-stopped
+    logging: *logging
+
+  web:
+    build:
+      context: ../web
+      args:
+        API_URL: http://api:4000
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3100/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging: *logging
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data       # the HTTPS certificates live here
+      - caddy_config:/config
+    depends_on:
+      - api
+      - web
+    logging: *logging
+
+volumes:
+  pgdata:
+  redisdata:
+  caddy_data:
+  caddy_config:

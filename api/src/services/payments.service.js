@@ -5,14 +5,18 @@
 //   2. The buyer pays. Razorpay tells us twice, and either one is enough:
 //      - the browser sends us the payment signature (verifyPayment)
 //      - Razorpay's server calls our webhook (webhooks.service.js)
-//   3. confirmPayment marks the order paid. It's safe to run any number of times.
+//   3. confirmPayment marks the order paid and issues its tickets. It's safe to run any number of times.
+//   4. After that, a background job emails the tickets (queues.js, workers/emails.js).
+const crypto = require("crypto");
 const config = require("../config");
 const { pool, withTransaction } = require("../db");
 const { logger } = require("../logger");
 const { getOrder } = require("./orders.service");
 const { findEventOrFail } = require("./events.service");
 const { releaseSeats } = require("./seats.service");
-const { createRazorpayOrder, refundPayment, isValidPaymentSignature } = require("../helpers/razorpay");
+const { issueTickets, voidOrderTickets } = require("./tickets.service");
+const { queueTicketEmail, queueRefund } = require("../queues");
+const { createRazorpayOrder, isValidPaymentSignature } = require("../helpers/razorpay");
 const { badRequest, conflict, notFound } = require("../helpers/errors");
 
 async function startPayment(userId, orderId) {
@@ -27,10 +31,14 @@ async function startPayment(userId, orderId) {
 
   // Free tickets: nothing to pay.
   if (order.amount_paise === 0) {
-    await pool.query(
-      `UPDATE orders SET status = 'paid', paid_at = now() WHERE id = $1 AND status = 'held'`,
-      [order.id],
-    );
+    await withTransaction(async (db) => {
+      const { rowCount } = await db.query(
+        `UPDATE orders SET status = 'paid', paid_at = now() WHERE id = $1 AND status = 'held'`,
+        [order.id],
+      );
+      if (rowCount > 0) await issueTickets(order.id, db);
+    });
+    await queueTicketEmail(order.id);
     return { order: await getOrder(userId, orderId), checkout: null };
   }
 
@@ -51,6 +59,7 @@ async function startPayment(userId, orderId) {
   return {
     order,
     checkout: {
+      fake: config.razorpay.fake, // true: the web app shows its test checkout instead of Razorpay
       key_id: config.razorpay.keyId,
       razorpay_order_id: order.razorpay_order_id,
       amount_paise: order.amount_paise,
@@ -92,10 +101,11 @@ async function confirmPayment({ razorpayOrderId, razorpayPaymentId, amountPaise 
     // then sees the order is already paid.
     const { rows } = await db.query(
       `
-      SELECT id, ticket_type_id, quantity, amount_paise, status
-      FROM orders
-      WHERE razorpay_order_id = $1
-      FOR UPDATE
+      SELECT o.id, o.ticket_type_id, o.quantity, o.amount_paise, o.status, e.status AS event_status
+      FROM orders o
+      JOIN events e ON e.id = o.event_id
+      WHERE o.razorpay_order_id = $1
+      FOR UPDATE OF o
       `,
       [razorpayOrderId],
     );
@@ -107,6 +117,12 @@ async function confirmPayment({ razorpayOrderId, razorpayPaymentId, amountPaise 
     }
     if (["paid", "refund_pending", "refunded"].includes(order.status)) {
       return { result: "already_handled", order };
+    }
+
+    // The event was cancelled while the buyer was paying: there is nothing to give them.
+    if (order.event_status !== "published") {
+      await markForRefund(order.id, razorpayPaymentId, db);
+      return { result: "late_payment_refund", order };
     }
 
     // The money came in after the hold ended (slow bank, buyer left checkout open).
@@ -124,10 +140,7 @@ async function confirmPayment({ razorpayOrderId, razorpayPaymentId, amountPaise 
 
       // No seats left: the buyer paid for nothing, so the money must go back.
       if (rowCount === 0) {
-        await db.query(
-          `UPDATE orders SET status = 'refund_pending', razorpay_payment_id = $2 WHERE id = $1`,
-          [order.id, razorpayPaymentId],
-        );
+        await markForRefund(order.id, razorpayPaymentId, db);
         return { result: "late_payment_refund", order };
       }
     }
@@ -136,20 +149,44 @@ async function confirmPayment({ razorpayOrderId, razorpayPaymentId, amountPaise 
       `UPDATE orders SET status = 'paid', razorpay_payment_id = $2, paid_at = now() WHERE id = $1`,
       [order.id, razorpayPaymentId],
     );
+    await issueTickets(order.id, db);
     return { result: order.status === "held" ? "paid" : "late_payment_paid", order };
   });
 
   if (outcome.result === "unknown_order" || outcome.result === "amount_mismatch") {
     logger.error({ razorpayOrderId, razorpayPaymentId, amountPaise, result: outcome.result }, "payment not applied");
   }
-  // The refund call happens after COMMIT, outside the transaction.
+  // Jobs are added after COMMIT, so a worker never picks up an order that isn't saved yet.
+  if (outcome.result === "paid" || outcome.result === "late_payment_paid") {
+    await queueTicketEmail(outcome.order.id);
+  }
   if (outcome.result === "late_payment_refund") {
-    await sendRefund(outcome.order.id);
+    await queueRefund(outcome.order.id);
   }
   return outcome.result;
 }
 
-// An organizer (owner) refunds a paid order. The seats go back on sale.
+// Fake mode only (no Razorpay keys, local development): the web app's test checkout
+// calls this instead of opening Razorpay. It pays exactly like a real captured payment.
+async function completeFakePayment(userId, orderId) {
+  if (!config.razorpay.fake) {
+    throw notFound("Route not found", "ROUTE_NOT_FOUND");
+  }
+  const order = await getOrder(userId, orderId);
+  if (!order.razorpay_order_id) {
+    throw conflict("Start the payment first", "PAYMENT_NOT_STARTED");
+  }
+
+  await confirmPayment({
+    razorpayOrderId: order.razorpay_order_id,
+    razorpayPaymentId: `pay_fake_${crypto.randomBytes(7).toString("hex")}`,
+    amountPaise: order.amount_paise,
+  });
+  return getOrder(userId, orderId);
+}
+
+// An organizer (owner) refunds a paid order. The seats go back on sale,
+// the tickets stop working, and a background job sends the money back.
 async function refundByOrganizer(orgId, orderId) {
   await withTransaction(async (db) => {
     // The join on events makes sure the order belongs to THIS org's event.
@@ -173,9 +210,10 @@ async function refundByOrganizer(orgId, orderId) {
     }
 
     await releaseSeats(rows[0].ticket_type_id, rows[0].quantity, db);
+    await voidOrderTickets(orderId, db);
   });
 
-  await sendRefund(orderId);
+  await queueRefund(orderId);
   return findOrgOrder(orgId, orderId);
 }
 
@@ -199,33 +237,11 @@ async function listEventOrders(orgId, eventId) {
 
 // ---- helpers ----
 
-// Sends the refund for an order in refund_pending. If Razorpay fails, the order stays
-// refund_pending so it can be retried (a retry queue comes in Session 7).
-async function sendRefund(orderId) {
-  const { rows } = await pool.query(
-    `SELECT id, razorpay_payment_id, amount_paise FROM orders WHERE id = $1 AND status = 'refund_pending'`,
-    [orderId],
+async function markForRefund(orderId, razorpayPaymentId, db) {
+  await db.query(
+    `UPDATE orders SET status = 'refund_pending', razorpay_payment_id = $2 WHERE id = $1`,
+    [orderId, razorpayPaymentId],
   );
-  const order = rows[0];
-  if (!order) return;
-
-  try {
-    // Free orders have no payment to refund.
-    const refund = order.razorpay_payment_id && order.amount_paise > 0
-      ? await refundPayment({ paymentId: order.razorpay_payment_id, amountPaise: order.amount_paise })
-      : null;
-
-    await pool.query(
-      `
-      UPDATE orders
-      SET status = 'refunded', razorpay_refund_id = $2, refunded_at = now()
-      WHERE id = $1 AND status = 'refund_pending'
-      `,
-      [order.id, refund ? refund.id : null],
-    );
-  } catch (err) {
-    logger.error({ err: err.message, orderId }, "refund failed, order stays refund_pending");
-  }
 }
 
 async function findOrgOrder(orgId, orderId, db = pool) {
@@ -244,4 +260,11 @@ async function findOrgOrder(orgId, orderId, db = pool) {
   return rows[0];
 }
 
-module.exports = { startPayment, verifyPayment, confirmPayment, refundByOrganizer, listEventOrders };
+module.exports = {
+  startPayment,
+  verifyPayment,
+  confirmPayment,
+  completeFakePayment,
+  refundByOrganizer,
+  listEventOrders,
+};

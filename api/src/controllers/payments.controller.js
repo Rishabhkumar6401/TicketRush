@@ -19,6 +19,12 @@ async function verify(req, res) {
   res.json({ order });
 }
 
+async function fakePay(req, res) {
+  const { orderId } = validateInput(orderParams, req.params);
+  const order = await paymentService.completeFakePayment(req.user.id, orderId);
+  res.json({ order });
+}
+
 // ---- organizer ----
 
 async function listEventOrders(req, res) {
@@ -33,4 +39,4 @@ async function refund(req, res) {
   res.json({ order });
 }
 
-module.exports = { start, verify, listEventOrders, refund };
+module.exports = { start, verify, fakePay, listEventOrders, refund };

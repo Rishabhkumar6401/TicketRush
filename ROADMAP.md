@@ -9,11 +9,12 @@
 | S4 | 6–7 | Events, ticket types, public pages + Redis cache | ✅ |
 | S5 | 8–10 | **Booking core:** k6 load test shows overselling, 3 fixes compared with numbers, seat holds | ✅ |
 | S6 | 11–13 | **Payments:** Razorpay, HMAC, webhooks, idempotency, refunds | ✅ |
-| S7 | 14–15 | Signed QR tickets, email queue (BullMQ) | ⬜ |
+| S7 | 14–15 | Signed QR tickets (Ed25519), email + refund queues (BullMQ), bulk refund on cancel | ✅ |
+| Deploy | | Free public demo: Oracle VM + Docker Compose + Caddy HTTPS, demo data with nightly reset ([docs/DEPLOY.md](docs/DEPLOY.md)). Kit built and tested locally; going live waits for the Oracle account | 🟡 |
 | S8 | 16–17 | Gate check-in, offline sync | ⬜ |
 | S9 | 18–20 | Waiting room (WebSockets), rate limiter, fairness (per-buyer limits, anti-bot) | ⬜ |
-| S10 | 20–21 | Next.js: organizer dashboard + buyer pages | ⬜ |
-| S11 | 22–24 | Tests + CI, logs/metrics, load test, deploy, open-source | ⬜ |
+| S10 | 20–21 | Next.js: landing walkthrough, buyer pages, checkout, my tickets, organizer dashboard (built right after S7 for the live demo) | ✅ |
+| S11 | 22–24 | Tests + CI (auto-deploy to the demo server), logs/metrics, load test, open-source | ⬜ |
 
 **Resume-ready after S7** (booking, payments and tickets work end to end). At about 8–10 hours a week, that's roughly 3 weeks; everything is done in about 5 weeks.
 
@@ -58,8 +59,8 @@ Status: ⬜ not started · 🟡 in progress · ✅ done
 ## Phase 5: Tickets and delivery
 | # | Step | Skill it teaches | Status |
 |---|---|---|---|
-| 14 | Signed QR tickets | HMAC signatures | ⬜ |
-| 15 | Email tickets via BullMQ worker, retries, dead-letter queue | Queues, workers | ⬜ |
+| 14 | Signed QR tickets | Public-key signatures (Ed25519) vs HMAC | ✅ |
+| 15 | Email tickets via BullMQ worker, retries, dead-letter queue; refund retries; bulk refund on event cancel | Queues, workers | ✅ |
 
 ## Phase 6: Gate check-in
 | # | Step | Skill it teaches | Status |
@@ -77,8 +78,8 @@ Status: ⬜ not started · 🟡 in progress · ✅ done
 ## Phase 8: Frontend (Next.js)
 | # | Step | Skill it teaches | Status |
 |---|---|---|---|
-| 20 | Organizer dashboard: events, sales, attendees | Next.js app talking to the API | ⬜ |
-| 21 | Buyer pages: event page, checkout, my tickets | | ⬜ |
+| 20 | Organizer dashboard: events, sales, attendees | Next.js app talking to the API | ✅ |
+| 21 | Buyer pages: event page, checkout, my tickets | | ✅ |
 
 ## Phase 9: Quality and launch
 | # | Step | Skill it teaches | Status |
